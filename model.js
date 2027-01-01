@@ -4,9 +4,9 @@ const MAX_OPS = 50;
 const MAX_PACKET = 4096;
 const MAX_NAME = 48;
 const D_RE = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)@([A-Za-z0-9_./-]+):([A-Za-z0-9_./-]+)$/;
-const RANK = { restore: 0, rel: 1, seats: 2, flash: 3, back: 4, name: 5, date: 5, ext: 5, 'ph+': 5, 'ph-': 5,
-  'tech+': 5, 'tech-': 5, revoke: 6, del: 7, new: 8, freeze: 9 };
-const LICENCE_OPS = ['name', 'seats', 'flash', 'date', 'ext', 'ph+', 'ph-', 'rel', 'back', 'revoke', 'restore', 'del'];
+const RANK = { restore: 0, rel: 1, seats: 2, back: 4, name: 5, date: 5, ext: 5, 'ph+': 5, 'ph-': 5,
+  'adm+': 5, 'adm-': 5, revoke: 6, del: 7, new: 8, freeze: 9 };
+const LICENCE_OPS = ['name', 'seats', 'date', 'ext', 'ph+', 'ph-', 'adm+', 'adm-', 'rel', 'back', 'revoke', 'restore', 'del'];
 
 // ---- адреса ----
 
@@ -67,7 +67,7 @@ function parseSnapshot(text) {
   let doc;
   try { doc = JSON.parse(text); } catch (e) { throw new Error('version'); }
   if (!doc || typeof doc !== 'object' || doc.v !== 1 || !Array.isArray(doc.u)) throw new Error('version');
-  for (const k of ['bad', 'rq', 'lg', 'tc', 'tx', 'sn']) doc[k] = arr(doc[k]);
+  for (const k of ['bad', 'rq', 'lg']) doc[k] = arr(doc[k]);
   const lim = doc.lim && typeof doc.lim === 'object' ? doc.lim : {};
   doc.lim = { ms: lim.ms | 0 || 1000, md: lim.md | 0 || 366, tm: arr(lim.tm) };
   doc.cut = doc.cut | 0;
@@ -75,6 +75,7 @@ function parseSnapshot(text) {
     if (!u || typeof u !== 'object') throw new Error('version');
     u.ph = arr(u.ph);
     u.fr = arr(u.fr);
+    u.ad = arr(u.ad);
     if (u.np === undefined) u.pl = arr(u.pl);
   }
   return doc;
@@ -150,7 +151,7 @@ function extendPreview(u, days, day, md) {
 function normalizePhone(s) {
   let p = String(s || '').replace(/[\s()-]/g, '');
   if (/^0\d{9}$/.test(p)) p = '+38' + p;
-  else if (/^380\d+$/.test(p)) p = '+' + p;
+  else if (/^380\d{9}$/.test(p)) p = '+' + p;
   return /^\+[0-9]{10,15}$/.test(p) ? p : null;
 }
 
@@ -169,8 +170,9 @@ function nameError(s) {
 
 function opKey(op) {
   const code = op[0];
-  if (code === 'name' || code === 'seats' || code === 'flash') return code + ':' + op[1];
+  if (code === 'name' || code === 'seats') return code + ':' + op[1];
   if (code === 'date' || code === 'ext') return 'term:' + op[1];
+  if (code === 'adm+' || code === 'adm-') return 'adm:' + op[1] + ':' + op[4];
   return JSON.stringify(op);
 }
 
@@ -184,16 +186,25 @@ function buildPacket(c, cart) {
 // Заміна того самого йде в кінець. error: 'full'.
 function addOp(cart, op, c = Number.MAX_SAFE_INTEGER) {
   const key = opKey(op);
-  const next = cart.filter(x => opKey(x) !== key);
+  let next = cart.filter(x => opKey(x) !== key);
+  // знятий номер уже не може бути адміністратором
+  if (op[0] === 'ph-') next = next.filter(x => !adminOpFor(x, op[1], op[4]));
   next.push(op);
+  // номер додається раніше, ніж стає адміністратором: бот виконує в порядку пакета
+  if (op[0] === 'ph+') next = [...next.filter(x => !adminOpFor(x, op[1], op[4])), ...next.filter(x => adminOpFor(x, op[1], op[4]))];
   if (next.length > MAX_OPS || utf8Length(buildPacket(c, next)) > MAX_PACKET) return { ok: false, cart, error: 'full' };
   return { ok: true, cart: next };
 }
 
+// Без доданого номера його адміністраторство теж не має сенсу.
 function removeOp(cart, op) {
   const key = opKey(op);
-  return cart.filter(x => opKey(x) !== key);
+  return cart.filter(x => opKey(x) !== key && !(op[0] === 'ph+' && adminOpFor(x, op[1], op[4])));
 }
+
+const adminOpFor = (op, n, phone) => (op[0] === 'adm+' || op[0] === 'adm-') && op[1] === n && op[4] === phone;
+
+const isAdmin = (u, phone) => (u.ad || []).includes(u.ph.indexOf(phone));
 
 const licence = (doc, n) => doc.u.find(u => u.n === n);
 
@@ -205,10 +216,6 @@ function rebaseCart(cart, doc) {
     if (good && LICENCE_OPS.includes(op[0])) {
       const u = licence(doc, op[1]);
       good = !!u && u.v === op[2] && u.h === op[3] && !u.dm;
-    } else if (good && op[0] === 'tech+') {
-      good = doc.sn.some(p => p[0] === op[1]);
-    } else if (good && op[0] === 'tech-') {
-      good = doc.tc.some(p => p[0] === op[1]);
     }
     (good ? keep : dropped).push(op);
   }
@@ -219,20 +226,13 @@ function rebaseCart(cart, doc) {
 function seatPlan(u, cart) {
   const places = u.pl || [];
   const used = u.pl ? places.length : u.np | 0;
-  const flashes = u.pl ? places.filter(p => (p.k | 0) & 1).length : u.nf | 0;
   const mine = cart.filter(op => op[1] === u.n && LICENCE_OPS.includes(op[0]));
   const rel = mine.filter(op => op[0] === 'rel');
-  const relFlash = rel.filter(op => places.some(p => p.n === op[4] && ((p.k | 0) & 1))).length;
-  const back = mine.filter(op => op[0] === 'back').length;
+  const back = mine.filter(op => op[0] === 'back');
   const seatsOp = mine.find(op => op[0] === 'seats');
-  const flashOp = mine.find(op => op[0] === 'flash');
   const seats = seatsOp ? seatsOp[4] : u.s;
-  const usedAfter = used - rel.length + back;
-  // Знімок не каже, чи звільнене місце було флешкою, тому рахуємо обережно: було.
-  const flashAfter = flashes - relFlash + back;
-  return { used, flashes, seats, usedAfter, flashAfter, seatsOp, flashOp,
-    minSeats: Math.max(1, usedAfter), minFlash: Math.min(flashAfter, seats), maxFlash: seats,
-    freeForBack: seats - usedAfter };
+  const usedAfter = used - rel.length + back.length;
+  return { used, seats, usedAfter, seatsOp, minSeats: Math.max(1, usedAfter), freeForBack: seats - usedAfter };
 }
 
 // Суперечності, які з'являються, коли з кошика прибрали одну з пов'язаних дій.
@@ -242,18 +242,52 @@ function cartWarnings(cart, doc) {
     if (!cart.some(op => op[1] === u.n && LICENCE_OPS.includes(op[0]))) continue;
     const p = seatPlan(u, cart), t = '№' + u.n + ': ';
     if (p.seatsOp && p.seats < p.minSeats) out.push(t + 'місць менше, ніж зайнято (' + p.usedAfter + ').');
-    if (p.flashOp && (p.flashOp[4] < p.minFlash || p.flashOp[4] > p.maxFlash))
-      out.push(t + 'межа флешок має бути від ' + p.minFlash + ' до ' + p.maxFlash + '.');
     if (cart.some(op => op[0] === 'back' && op[1] === u.n) && p.freeForBack < 0)
       out.push(t + 'немає вільного місця для повернення.');
+  }
+  // нова ліцензія йде в пакеті останньою: номер міг дістатися чинній уже після того, як її додали
+  for (const op of cart) {
+    const holder = op[0] === 'new' && phoneHolder(doc, cart, op[1]);
+    if (holder) out.push('Нова ліцензія на ' + op[1] + ': цей номер дістає ' + licenceTitle(holder, holder.n) + '.');
   }
   return out;
 }
 
-// Ліцензія, через яку бот відмовить у новій на цей номер (невідкликана, і кошик її не прибирає).
+// Чи буде ліцензія невідкликаною після пакета і з якими номерами.
+const liveAfter = (u, cart) => (u.rv === undefined || cart.some(op => op[1] === u.n && op[0] === 'restore')) &&
+  !cart.some(op => op[1] === u.n && (op[0] === 'revoke' || op[0] === 'del'));
+
+function phonesAfter(u, cart) {
+  let phones = u.ph;
+  for (const op of cart) {
+    if (op[1] !== u.n) continue;
+    if (op[0] === 'ph-') phones = phones.filter(p => p !== op[4]);
+    else if (op[0] === 'ph+') phones = [...phones, op[4]];
+  }
+  return phones;
+}
+
+// Не відмова: номер, який пакет (ph+ чи restore) залишає в кількох чинних ліцензіях. Бот це дозволяє.
+function cartNotes(cart, doc) {
+  const out = [], seen = new Set();
+  for (const op of cart) {
+    const u = (op[0] === 'ph+' || op[0] === 'restore') && licence(doc, op[1]);
+    if (!u) continue;
+    for (const phone of op[0] === 'ph+' ? [op[4]] : phonesAfter(u, cart)) {
+      if (seen.has(phone)) continue;
+      const holders = doc.u.filter(x => liveAfter(x, cart) && phonesAfter(x, cart).includes(phone));
+      if (holders.length < 2) continue;
+      seen.add(phone);
+      out.push('Номер ' + phone + ' буде в кількох ліцензіях: ' + holders.map(x => licenceTitle(x, x.n)).join(', ') +
+        '. Людина тоді вибиратиме.');
+    }
+  }
+  return out;
+}
+
+// Ліцензія, через яку бот відмовить у новій на цей номер: чинна після інших дій пакета.
 function phoneHolder(doc, cart, phone) {
-  return doc.u.find(u => u.rv === undefined && u.ph.includes(phone) &&
-    !cart.some(op => op[1] === u.n && (op[0] === 'revoke' || op[0] === 'del' || (op[0] === 'ph-' && op[4] === phone))));
+  return doc.u.find(u => liveAfter(u, cart) && phonesAfter(u, cart).includes(phone));
 }
 
 function licenceTitle(u, n) {
@@ -261,17 +295,10 @@ function licenceTitle(u, n) {
   return '№' + u.n + (u.nm ? ' «' + u.nm + '»' : ' (без назви)');
 }
 
-function personName(doc, id) {
-  const p = doc.tc.concat(doc.sn).find(x => x[0] === id);
-  return p && p[1] ? p[1] : 'id ' + id;
-}
-
 // Дія словами для кошика й картки.
 function describeOp(op, doc) {
   const code = op[0];
   if (code === 'new') return 'Нова ліцензія: ' + op[1] + (op[4] ? ', «' + op[4] + '»' : '') + ', місць ' + op[2] + ', до ' + humanDate(op[3]);
-  if (code === 'tech+') return 'Призначити техніком: ' + personName(doc, op[1]);
-  if (code === 'tech-') return 'Зняти техніка: ' + personName(doc, op[1]);
   if (code === 'freeze') return 'Заморозити всі зміни';
   const u = licence(doc, op[1]), x = op[4];
   const seat = () => {
@@ -283,11 +310,12 @@ function describeOp(op, doc) {
   const text = {
     name: () => (x ? 'назва «' + x + '»' : 'прибрати назву'),
     seats: () => 'місць: ' + x,
-    flash: () => 'межа флешок: ' + x,
     date: () => 'строк до ' + humanDate(x),
     ext: () => 'продовжити на ' + x + ' дн.',
     'ph+': () => 'додати номер ' + x,
     'ph-': () => 'зняти номер ' + x,
+    'adm+': () => 'зробити ' + x + ' адміністратором',
+    'adm-': () => 'зняти адміністратора з ' + x,
     rel: () => 'звільнити ' + seat(),
     back: () => 'повернути ' + seat(),
     revoke: () => 'ВІДКЛИКАТИ ліцензію',
@@ -337,6 +365,7 @@ function themeOverrides(scheme, params, base) {
 if (typeof module !== 'undefined') module.exports = {
   MAX_OPS, MAX_PACKET, MAX_NAME, parseShelf, shelfUrl, readParams, parseSnapshot, decodeSnapshot, addDays, isDate,
   humanDate, effectiveDay, licenceState, filterLicences, extendPreview, normalizePhone, utf8Length, nameError,
-  opKey, buildPacket, addOp, removeOp, rebaseCart, seatPlan, cartWarnings, phoneHolder, licenceTitle, describeOp,
+  opKey, buildPacket, addOp, removeOp, rebaseCart, seatPlan, cartWarnings, cartNotes, isAdmin, phoneHolder, licenceTitle,
+  describeOp,
   contrast, themeOverrides,
 };

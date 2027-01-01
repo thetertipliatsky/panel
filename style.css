@@ -1,8 +1,10 @@
-/* Гама програми «Північ»; світлий набір для світлої теми. */
+/* Вигляд як у програмі: типова гама «Океан» (ThemePalette.Ocean), заокруглення 7 і 9, поверхні з тонкими межами.
+   Три набори кольорів: темний, світлий за системою, світлий за Telegram. */
 :root {
-  --bg: #141f2b; --surface: #1c2834; --raised: #25313d; --line: #364555; --edge: #7a8a9c;
-  --text: #ecf1f6; --muted: #a7b4c3; --accent: #93d3e7; --on-accent: #07101a;
-  --warn: #e6a826; --bad: #ff8d91; --ok: #54d08d; --focus: #a0e0f4; --bad-bg: #3a1619; --bad-text: #ffb3b5;
+  --bg: #0c0f13; --surface: #14181d; --raised: #1b2027; --line: #2a313b; --edge: #6b7683;
+  --text: #eef1f5; --muted: #a3adba; --accent: #2f9be0; --on-accent: #06121c;
+  --warn: #e0a020; --bad: #ff8d91; --ok: #8ff0c4; --focus: #8cc8f5; --bad-bg: #3a1619; --bad-text: #ffb3b5;
+  --hover: #222932; --down: #2f9be0; --up: #5fae1f;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -10,6 +12,7 @@
     --bg: #f3f5f8; --surface: #ffffff; --raised: #e8edf2; --line: #b9c5d1; --edge: #5f6e7e;
     --text: #14202c; --muted: #475769; --accent: #0b5a73; --on-accent: #ffffff;
     --warn: #6f4a00; --bad: #a81d26; --ok: #0b6236; --focus: #0b5a73; --bad-bg: #fbe3e4; --bad-text: #7d1218;
+    --hover: #dde4ec; --down: #2f62b5; --up: #17764a;
     color-scheme: light;
   }
 }
@@ -17,130 +20,236 @@
   --bg: #f3f5f8; --surface: #ffffff; --raised: #e8edf2; --line: #b9c5d1; --edge: #5f6e7e;
   --text: #14202c; --muted: #475769; --accent: #0b5a73; --on-accent: #ffffff;
   --warn: #6f4a00; --bad: #a81d26; --ok: #0b6236; --focus: #0b5a73; --bad-bg: #fbe3e4; --bad-text: #7d1218;
+  --hover: #dde4ec; --down: #2f62b5; --up: #17764a;
   color-scheme: light;
+}
+
+/* Розміри. Безпечні зони: пристрою (env і Telegram) та ще окремо кнопок самого Telegram на весь екран. */
+:root {
+  --r-button: 7px; --r-card: 9px; --gap: 12px; --tap: 44px;
+  --safe-top: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px));
+  --safe-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px));
+  --safe-left: calc(max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px)) + var(--tg-content-safe-area-inset-left, 0px));
+  --safe-right: calc(max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px)) + var(--tg-content-safe-area-inset-right, 0px));
+  --height: var(--tg-viewport-stable-height, 100vh);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding: calc(var(--safe-top) + 110px) 0 calc(var(--safe-bottom) + 80px); }
 body {
   margin: 0; background: var(--bg); color: var(--text);
-  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  overflow-wrap: anywhere;
+  font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+  padding: 0 var(--safe-right) 0 var(--safe-left);
 }
-#fallback { margin: 16px; }
-#app { max-width: 960px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
-main { flex: 1; padding: 8px 12px 24px; }
-header { background: var(--surface); border-bottom: 1px solid var(--line); padding: 4px 12px; }
-.top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
-.top p { margin: 0; }
-.brand { font-weight: 600; margin-right: auto !important; }
-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
-nav button { padding: 0 2px; background: transparent; border-color: transparent; border-radius: 0; font-size: 14px; }
-nav button[aria-current="page"] { border-bottom: 3px solid var(--accent); font-weight: 700; }
+/* смуга під прозорим заголовком Telegram: прокручений вміст не лізе під його кнопки */
+body::before { content: ""; position: fixed; z-index: 3; top: 0; left: 0; right: 0; height: var(--safe-top); background: var(--surface); }
+#fallback { margin: calc(var(--safe-top) + 16px) 16px 16px; }
+#app { max-width: 1200px; margin: 0 auto; min-height: var(--height); display: flex; flex-direction: column; }
+main { flex: 1; min-width: 0; padding: var(--gap) var(--gap) 24px; }
 
-h1 { font-size: 19px; margin: 8px 0; }
-h2 { font-size: 15px; margin: 0 0 8px; }
+/* ---- шапка й розділи ---- */
+
+header { background: var(--surface); border-bottom: 1px solid var(--line); padding: var(--safe-top) var(--gap) 0; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 52px; padding: 4px 0; }
+.top p { margin: 0; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; margin-right: auto !important; min-width: 0; }
+.top .muted { font-size: 12px; }
+.mark { width: 24px; height: 24px; flex: none; }
+.mark .box { fill: var(--raised); stroke: var(--edge); }
+.mark .wire { fill: var(--muted); }
+.mark .hub { fill: var(--text); }
+.mark .pc-up { fill: var(--up); }
+.mark .pc-down { fill: var(--down); }
+nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding-bottom: 6px; }
+nav button { position: relative; flex-direction: column; gap: 2px; min-height: 50px; padding: 5px 2px; font-size: 13px; color: var(--muted); background: transparent; border-color: transparent; }
+nav button .icon { width: 20px; height: 20px; }
+nav button[aria-current="page"] { background: var(--raised); color: var(--text); font-weight: 600; box-shadow: inset 0 -3px 0 var(--accent); }
+nav button[data-count]::after {
+  content: attr(data-count); position: absolute; top: 3px; right: calc(50% - 26px);
+  min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: var(--bg);
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+
+/* ---- текст ---- */
+
+h1 { font-size: 18px; font-weight: 600; line-height: 1.3; margin: 4px 0 10px; }
+h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
 p { margin: 6px 0; }
 .muted { color: var(--muted); }
 .error { color: var(--bad); margin: 4px 0; }
 .error:empty { display: none; }
 
+/* ---- кнопки й поля ---- */
+
 button, input, select {
-  font: inherit; color: var(--text); min-height: 44px; min-width: 44px;
-  border: 1px solid var(--edge); border-radius: 6px;
+  font: inherit; color: var(--text); min-height: var(--tap); min-width: var(--tap);
+  border: 1px solid var(--line); border-radius: var(--r-button);
 }
-button { background: var(--raised); padding: 6px 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-button:hover:not(:disabled) { border-color: var(--accent); }
+button {
+  background: var(--raised); padding: 6px 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+button:hover:not(:disabled) { background: var(--hover); border-color: var(--edge); }
+button:active:not(:disabled) { border-color: var(--accent); }
 button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
-button.danger { color: var(--bad); border-color: var(--bad); }
-button:disabled, input:disabled { cursor: not-allowed; border-style: dashed; color: var(--muted); }
-button.primary:disabled, button.danger:disabled { background: var(--raised); color: var(--muted); border-color: var(--line); }
-input, select { background: var(--bg); padding: 6px 10px; width: 100%; font-size: 16px; }
+button.primary:hover:not(:disabled) { background: var(--accent); border-color: var(--focus); filter: brightness(1.08); }
+button.danger { background: transparent; color: var(--bad); border-color: var(--bad); }
+button.danger:hover:not(:disabled) { background: var(--bad-bg); color: var(--bad-text); border-color: var(--bad); }
+button:disabled, input:disabled { cursor: not-allowed; border-style: dashed; border-color: var(--line); color: var(--muted); }
+button:disabled, button.primary:disabled, button.danger:disabled { background: transparent; color: var(--muted); border-color: var(--line); }
+input, select { background: var(--bg); border-color: var(--edge); padding: 8px 12px; width: 100%; font-size: 16px; }
 input[aria-invalid="true"] { border-color: var(--bad); }
-label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+nav button:focus-visible, button.row:focus-visible { outline-offset: -3px; }
 h1:focus:not(:focus-visible) { outline: none; }
-.icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 10px 0; }
+/* ---- картки ---- */
+
+section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 14px; margin: var(--gap) 0; }
 section.pending { border-color: var(--warn); }
 section.dangerzone { border-color: var(--bad); }
-.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 6px 10px; margin: 8px 0; background: var(--surface); }
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid var(--warn); border-radius: var(--r-card); padding: 10px 12px; margin: 0 0 var(--gap); background: var(--surface); }
 .banner .icon { color: var(--warn); }
 .banner p { flex: 1 1 200px; margin: 0; }
 .banner.bad { border-color: var(--bad); background: var(--bad-bg); color: var(--bad-text); }
 .banner.bad .icon { color: var(--bad-text); }
-.empty { text-align: center; padding: 24px 8px; color: var(--muted); }
+.empty { text-align: center; padding: 28px 12px; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--r-card); margin: var(--gap) 0; }
+.empty > .icon { width: 32px; height: 32px; }
+
+/* ---- список ліцензій ---- */
 
 .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
-.filters .grow { flex: 1 1 220px; }
-.filters label { min-width: 0; }
-.count { font-size: 13px; }
+.filters .grow { flex: 1 1 100%; }
+.filters label { min-width: 0; flex: 1 1 130px; }
+.filters > button { flex: 0 1 auto; }
+.count { font-size: 12px; }
 ul.rows { list-style: none; margin: 0; padding: 0; }
-.rows li { margin: 6px 0; }
+.rows li { margin: 8px 0; }
 button.row {
-  width: 100%; text-align: left; display: grid; gap: 2px 8px; background: var(--surface); padding: 8px 10px;
-  grid-template-columns: 52px minmax(0, 1fr) auto;
+  width: 100%; text-align: left; display: grid; gap: 4px 12px; align-items: center; background: var(--surface); padding: 12px; border-radius: var(--r-card);
+  grid-template-columns: 44px auto minmax(0, 1fr);
   grid-template-areas: "num name name" "num seats until" "num state state";
 }
-.row .num { grid-area: num; font-weight: 700; }
-.row .name { grid-area: name; font-weight: 600; }
-.row .seats { grid-area: seats; }
-.row .until { grid-area: until; }
+.row .num { grid-area: num; align-self: start; font-weight: 600; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-button); padding: 6px 2px; text-align: center; font-size: 13px; }
+.row .name { grid-area: name; font-weight: 600; min-width: 0; }
+.row .seats { grid-area: seats; font-size: 14px; }
+.row .until { grid-area: until; font-size: 14px; }
 .row .state { grid-area: state; }
 .row .label { color: var(--muted); }
 .colhead { display: none; }
-.broken { border: 1px solid var(--bad); border-radius: 6px; padding: 10px; color: var(--bad); }
-.badge { display: inline-block; font-size: 12px; font-weight: 600; border: 1px solid currentColor; border-radius: 10px; padding: 0 8px; }
+.broken { border: 1px solid var(--bad); border-radius: var(--r-card); padding: 12px; color: var(--bad); }
+.badge { display: inline-block; font-size: 12px; font-weight: 600; line-height: 20px; border: 1px solid currentColor; border-radius: var(--r-button); padding: 0 8px; }
 .name .badge { margin-left: 6px; }
-.badge.ok { color: var(--ok); }
+.badge.ok, .badge.active { color: var(--ok); }
 .badge.expiring, .badge.incart { color: var(--warn); }
 .badge.expired, .badge.revoked { color: var(--bad); }
 
-dl { margin: 8px 0; }
-dl div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+/* ---- картка ліцензії, переліки ---- */
+
+dl { margin: var(--gap) 0; padding: 4px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); }
+dl div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; padding: 8px 0; }
+dl div + div { border-top: 1px solid var(--line); }
 dt { color: var(--muted); }
 dd { margin: 0; }
 ul.items, ol.items, .pending ul { list-style: none; margin: 0; padding: 0; counter-reset: item; }
-.items li, .pending li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+main > ul.items, main > ol.items { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 0 14px; margin: var(--gap) 0; }
+.items li, .pending li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; padding: 10px 0; }
+.items li + li, .pending li + li { border-top: 1px solid var(--line); }
 .items li > span, .pending li > span { flex: 1 1 180px; min-width: 0; }
-.items li > span > strong { display: block; }
+.items li > span > strong { display: block; font-weight: 600; }
 .items li > span > .muted { display: block; font-size: 13px; }
+.items .buttons { margin: 0; }
 ol.items li::before { counter-increment: item; content: counter(item) "."; color: var(--muted); }
 ol.items li > span { flex-basis: 150px; }
 
-.field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: end; margin: 8px 0; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: end; margin: 10px 0 0; }
 .field .error, .field .hint { grid-column: 1 / -1; }
-.stack { display: flex; flex-direction: column; gap: 10px; max-width: 420px; }
+.stack { display: flex; flex-direction: column; gap: var(--gap); max-width: 460px; }
 
-footer {
-  position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--line);
-  padding: 0 12px;
-  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
+/* ---- перемикач ---- */
+
+button.switch { width: 100%; justify-content: space-between; }
+button.switch::after {
+  content: ""; flex: none; width: 40px; height: 22px; border-radius: 11px; border: 1px solid var(--edge);
+  background: radial-gradient(circle 7px at 11px 50%, var(--muted) 98%, transparent) var(--bg);
 }
+button.switch[aria-checked="true"]::after {
+  border-color: var(--accent); background: radial-gradient(circle 7px at 29px 50%, var(--on-accent) 98%, transparent) var(--accent);
+}
+
+/* ---- низ: повідомлення й пакет ---- */
+
+footer { position: sticky; z-index: 2; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 0 var(--gap) var(--safe-bottom); }
 footer:empty { display: none; }
-.cartbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; color: var(--muted); }
+.cartbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; color: var(--muted); font-size: 14px; }
 .cartbar.dirty { color: var(--warn); font-weight: 600; }
 .cartbar p { margin: 0; min-width: 0; }
-.cartbar button { flex: none; white-space: nowrap; }
-.notice { margin: 6px 0 0; max-height: 30vh; overflow: auto; }
-.notice.bad { color: var(--bad); }
+.cartbar button { flex: none; white-space: nowrap; font-size: 15px; }
+.notice { margin: 8px 0 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-button); background: var(--raised); max-height: 25vh; overflow: auto; }
+.notice.bad { color: var(--bad-text); background: var(--bad-bg); border-color: var(--bad); }
 
-.screen { max-width: 440px; width: 100%; margin: 0 auto; padding-top: 32px; }
-.screen form { display: flex; flex-direction: column; gap: 8px; }
+/* ---- перший екран і вікно підтвердження ---- */
 
-dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 10px; width: min(440px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 14px; }
-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
-dialog .buttons { justify-content: flex-end; }
+.screen { max-width: 440px; width: 100%; margin: 0 auto; padding-top: calc(var(--safe-top) + 32px); padding-bottom: calc(var(--safe-bottom) + 24px); }
+.screen > .mark { width: 48px; height: 48px; display: block; margin-bottom: 12px; }
+.screen form { display: flex; flex-direction: column; gap: 10px; margin-top: var(--gap); }
+
+dialog { background: var(--surface); color: var(--text); border: 1px solid var(--edge); border-radius: var(--r-card); width: min(440px, calc(100vw - 24px)); max-height: calc(var(--height) - var(--safe-top) - var(--safe-bottom) - 24px); padding: 18px; }
+dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+dialog .buttons { justify-content: flex-end; margin: 16px 0 0; }
+
+/* шапка лишається на місці, лише коли вікно не низьке */
+@media (min-height: 640px) {
+  header { position: sticky; top: 0; z-index: 2; }
+}
+
+/* ---- широке вікно: меню ліворуч, як у програмі ---- */
 
 @media (min-width: 720px) {
-  button.row, .colhead { grid-template-columns: 60px minmax(0, 1fr) 90px 120px 150px; grid-template-areas: "num name seats until state"; align-items: center; }
-  .colhead { display: grid; gap: 8px; padding: 0 11px; font-size: 12px; color: var(--muted); }
-  .row .label { display: none; }
+  #app { display: grid; grid-template-columns: 188px minmax(0, 1fr); grid-template-rows: 1fr auto; }
+  header {
+    grid-column: 1; grid-row: 1 / span 2; align-self: start; position: sticky; top: 0; height: var(--height); overflow-y: auto;
+    display: flex; flex-direction: column; border-bottom: 0; border-right: 1px solid var(--line); padding: calc(var(--safe-top) + 14px) 10px calc(var(--safe-bottom) + 12px);
+  }
+  .top { display: contents; }
+  .brand { order: 1; margin: 0 8px 2px !important; }
+  .top .muted { order: 2; margin: 0 8px 14px; }
+  nav { order: 3; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 0; }
+  nav button { flex-direction: row; justify-content: flex-start; gap: 10px; min-height: var(--tap); padding: 6px 10px; font-size: 14px; }
+  nav button[aria-current="page"] { box-shadow: inset 3px 0 0 var(--accent); }
+  nav button[data-count]::after { position: static; margin-left: auto; }
+  .top button { order: 4; margin-top: auto; flex: none; }
+  main { grid-column: 2; padding: 16px 20px 24px; }
+  footer { grid-column: 2; padding-left: 20px; padding-right: 20px; }
+  .screen { grid-column: 1 / -1; grid-row: 1; }
+  .filters .grow { flex: 1 1 220px; }
+  .filters label { flex: 0 1 190px; }
 }
+
+/* таблиця ліцензій ширшає пізніше за меню: на 720 назві лишалось би 84px */
+@media (min-width: 840px) {
+  button.row, .colhead { grid-template-columns: 48px minmax(0, 1fr) 56px 90px 140px; grid-template-areas: "num name seats until state"; }
+  button.row { position: relative; padding: 8px 12px; }
+  .rows li { margin: 4px 0; }
+  .row .num { align-self: center; }
+  .colhead { display: grid; gap: 12px; padding: 0 13px; font-size: 12px; color: var(--muted); }
+  /* не display: none, інакше читач екрана не почує «місць» і «до» */
+  .row .label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* картка ліцензії та «Ще» у дві колонки */
+@media (min-width: 960px) {
+  main.view-card, main.view-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--gap); align-content: start; align-items: start; }
+  main.view-card > :not(section), main.view-more > :not(section), main.view-card > section.pending { grid-column: 1 / -1; }
+  main.view-card > button { justify-self: start; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }

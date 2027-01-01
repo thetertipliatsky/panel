@@ -48,6 +48,9 @@
   const ICONS = {
     back: 'M15 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', warn: 'M12 4l9 16H3zM12 10v4M12 17v.5',
     box: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10', refresh: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5',
+    list: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 9h8M8 12h8M8 15h5',
+    requests: 'M4 13l3-8h10l3 8v6H4zM4 13h5a3 3 0 0 0 6 0h5', log: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2',
+    more: 'M6 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0zM13 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0zM20 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0z',
   };
 
   function icon(name) {
@@ -59,6 +62,25 @@
     svg.setAttribute('focusable', 'false');
     path.setAttribute('d', ICONS[name]);
     svg.appendChild(path);
+    return svg;
+  }
+
+  // знак програми (AppMark): роутер і три пристрої на сітці 24
+  function mark() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const el = (tag, attrs) => {
+      const node = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      return node;
+    };
+    const svg = el('svg', { viewBox: '0 0 24 24', class: 'mark', 'aria-hidden': 'true', focusable: 'false' });
+    const rect = (cls, x, y, width, height, rx) => svg.appendChild(el('rect', { class: cls, x, y, width, height, rx }));
+    rect('box', '0.5', '0.5', '23', '23', '5.5');
+    svg.appendChild(el('path', { class: 'wire', d: 'M11 10h2v2h7v3h-2v-1h-5v1h-2v-1H6v1H4v-3h7z' }));
+    rect('hub', '8', '4', '8', '6', '2');
+    rect('pc-up', '2', '15', '6', '5', '1.5');
+    rect('pc-down', '9', '15', '6', '5', '1.5');
+    rect('pc-down', '16', '15', '6', '5', '1.5');
     return svg;
   }
 
@@ -137,8 +159,48 @@
     for (const [k, v] of Object.entries(over)) root.style.setProperty('--' + k, v);
     if (inTelegram && version('6.1')) {
       quiet(() => tg.setBackgroundColor(over.bg || base.bg));
-      quiet(() => tg.setHeaderColor(over.bg || base.bg));
+      // шапка сторінки має колір поверхні; довільний колір заголовка Telegram приймає з 6.9
+      quiet(() => tg.setHeaderColor(version('6.9') ? over.surface || base.surface || over.bg || base.bg : over.bg || base.bg));
     }
+  }
+
+  // ---- на весь екран (Bot API 8.0) ----
+
+  const canFull = () => inTelegram && version('8.0') && typeof tg.requestFullscreen === 'function';
+
+  async function saveFull(on) {
+    const v = on ? '1' : '0';
+    const r = await device('setItem', 'nl_panel_full', v);
+    if (!r.ok) local.set('nl_panel_full', v);
+  }
+
+  async function restoreFull() {
+    if (!canFull()) return;
+    const r = await device('getItem', 'nl_panel_full');
+    const v = r.ok && r.value ? r.value : local.get('nl_panel_full');
+    if (v === '1' && !tg.isFullscreen) quiet(() => tg.requestFullscreen());
+  }
+
+  const showFull = () => { if (S.doc && !S.atLock && S.view.name === 'more') render(); };
+
+  function fullChanged() {
+    saveFull(!!tg.isFullscreen);
+    showFull();
+  }
+
+  function fullFailed(e) {
+    if (e && e.error === 'ALREADY_FULLSCREEN') { showFull(); return; }
+    saveFull(false);
+    note('Режим на весь екран тут недоступний.', true);
+    if (S.doc && !S.atLock) render();
+  }
+
+  function toggleFull() {
+    const leave = !!tg.isFullscreen;
+    try {
+      if (leave) tg.exitFullscreen();
+      else tg.requestFullscreen();
+    } catch (e) { fullFailed(); }
   }
 
   function syncWindow() {
@@ -207,8 +269,10 @@
   }
 
   function drop(op) {
+    const before = S.cart.length;
     S.cart = removeOp(S.cart, op);
-    note('Прибрано з пакета: ' + describeOp(op, S.doc));
+    note('Прибрано з пакета: ' + describeOp(op, S.doc) +
+      (before - S.cart.length > 1 ? '. Разом із номером прибрано й дію з адміністратором.' : ''));
     render();
   }
 
@@ -235,7 +299,7 @@
 
   function screen(title, lines, buttons) {
     app.replaceChildren(h('main', { class: 'screen' },
-      h('h1', { tabindex: '-1' }, title),
+      mark(), h('h1', { tabindex: '-1' }, title),
       lines.map(t => h('p', null, t)),
       buttons && buttons.length ? h('div', { class: 'buttons' }, buttons) : null));
     say(title + '. ' + lines.join(' '));
@@ -266,7 +330,7 @@
       h('label', { for: 'pw' }, 'Пароль панелі'), input, problem,
       h('button', { type: 'submit', class: 'primary' }, 'Відкрити'));
     app.replaceChildren(h('main', { class: 'screen' },
-      h('h1', null, 'Панель ліцензій'),
+      mark(), h('h1', null, 'Панель ліцензій'),
       h('p', null, 'Вставте пароль панелі. Бот покаже його за кнопкою «Пароль панелі».'),
       canSend ? null : h('p', { class: 'muted' }, VIEW_ONLY),
       form));
@@ -436,7 +500,7 @@
   const banner = (text, kind, ...extra) => h('div', { class: 'banner ' + (kind || 'warn') }, icon('warn'), h('p', null, text), extra);
 
   const CUT_TEXT = [
-    'з журналу лишилося 20 записів', 'журналу немає', 'для призначення техніком видно лише 10 останніх людей',
+    'з журналу лишилося 20 записів', 'журналу немає', null, // рівень 3 нічого не прибирає
     'немає звільнених місць для повернення, запитів лише 10 останніх', 'у місцях немає телефонів та імен',
     'немає списку місць, тож звільнити місце звідси не можна',
   ];
@@ -448,7 +512,7 @@
     if (now() - d.t > 90000) out.push(banner('Знімку понад добу: можливо, бот не працює. Перевірте бота в чаті.'));
     if (S.shelfError) out.push(banner(S.shelfError + ' Показано збережений знімок.', 'warn',
       button('Спробувати ще', () => refresh(true)), S.shelfError.startsWith('Пароль') ? otherPassword() : null));
-    if (d.cut > 0) out.push(banner('Знімок скорочений: ' + CUT_TEXT.slice(d.cut >= 2 ? 1 : 0, d.cut).join('; ') + '.'));
+    if (d.cut > 0) out.push(banner('Знімок скорочений: ' + CUT_TEXT.slice(d.cut >= 2 ? 1 : 0, d.cut).filter(Boolean).join('; ') + '.'));
     const sent = quiet(() => JSON.parse(local.get('nl_panel_sent')));
     if (!S.sentClosed && sent && sent.c === d.c && now() - sent.at < 900)
       out.push(banner('З цього знімка вже надсилали дії. Якщо ви їх підтвердили, дочекайтесь оновлення; відповідь дивіться в чаті.', 'warn',
@@ -456,7 +520,7 @@
     return out;
   }
 
-  const TABS = [['list', 'Ліцензії'], ['requests', 'Запити'], ['log', 'Журнал'], ['techs', 'Техніки'], ['more', 'Ще']];
+  const TABS = [['list', 'Ліцензії'], ['requests', 'Запити'], ['log', 'Журнал'], ['more', 'Ще']];
 
   function go(view) {
     const from = S.view;
@@ -475,16 +539,20 @@
     if (!S.doc || S.atLock) return;
     const active = document.activeElement;
     const key = focusKey || (!toTop && active && active.getAttribute ? active.getAttribute('data-focus') : null);
-    const views = { list: listView, card: cardView, new: newView, requests: requestsView, log: logView, techs: techsView, cart: cartView, more: moreView };
+    const views = { list: listView, card: cardView, new: newView, requests: requestsView, log: logView, cart: cartView, more: moreView };
     const header = h('header', null,
       h('div', { class: 'top' },
-        h('p', { class: 'brand' }, S.doc.bn || 'NetLens'),
+        h('p', { class: 'brand' }, mark(), S.doc.bn || 'NetLens'),
         h('p', { class: 'muted' }, 'Станом на ' + humanTime(S.doc.t)),
         S.params.d ? button([icon('refresh'), 'Оновити'], () => refresh(true), { 'data-focus': 'refresh' }) : null),
-      h('nav', { 'aria-label': 'Розділи' }, TABS.map(([name, label]) => button(label, () => go({ name }), {
-        'data-focus': 'tab-' + name, 'aria-current': S.view.name === name || (name === 'list' && (S.view.name === 'card' || S.view.name === 'new')) ? 'page' : null,
-      }))));
-    const main = h('main', null, banners(), views[S.view.name]());
+      h('nav', { 'aria-label': 'Розділи' }, TABS.map(([name, label]) => {
+        const count = name === 'requests' ? S.doc.rq.length : 0;
+        return button([icon(name), h('span', null, label)], () => go({ name }), {
+          'data-focus': 'tab-' + name, 'aria-current': S.view.name === name || (name === 'list' && (S.view.name === 'card' || S.view.name === 'new')) ? 'page' : null,
+          'data-count': count || null, 'aria-label': count ? label + ': ' + count : null,
+        });
+      })));
+    const main = h('main', { class: 'view-' + S.view.name }, banners(), views[S.view.name]());
     app.replaceChildren(header, main, footer());
     syncWindow();
     started();
@@ -510,7 +578,7 @@
 
   const title = text => h('h1', { tabindex: '-1' }, text);
   const badge = state => h('span', { class: 'badge ' + state }, STATE_TEXT[state]);
-  const empty = (text, ...extra) => h('div', { class: 'empty' }, h('p', null, text), extra);
+  const empty = (text, ...extra) => h('div', { class: 'empty' }, icon('box'), h('p', null, text), extra);
 
   function pendingList(ops) {
     if (!ops.length) return null;
@@ -606,7 +674,7 @@
   function cardView() {
     const u = S.doc.u.find(x => x.n === S.view.n);
     const day = today(), lim = S.doc.lim, state = licenceState(u, day), plan = seatPlan(u, S.cart);
-    const mine = S.cart.filter(op => op[1] === u.n && op[0] !== 'new' && !op[0].startsWith('tech'));
+    const mine = S.cart.filter(op => op[1] === u.n && op[0] !== 'new');
     const base = code => [code, u.n, u.v, u.h];
     const off = locked() || !!u.dm;
     const nameOp = pending(op => op[0] === 'name' && op[1] === u.n);
@@ -619,9 +687,8 @@
     };
 
     const facts = h('dl', null,
-      [['Номери', u.ph.join(', ') || 'немає'],
+      [['Номери', u.ph.map(p => p + (isAdmin(u, p) ? ' (адміністратор)' : '')).join(', ') || 'немає'],
         ['Місця', 'зайнято ' + plan.used + ' з ' + u.s],
-        ['Флешки', 'зайнято ' + plan.flashes + ', межа ' + u.fs],
         ['Строк', 'до ' + humanDate(u.to)],
         u.rv !== undefined ? ['Відкликана', humanTime(u.rv)] : null,
         u.rf ? ['Відмов в активації', u.rf] : null]
@@ -661,11 +728,6 @@
           if (k === null) return 'Напишіть число від ' + plan.minSeats + ' до ' + lim.ms + '. Щоб зробити менше, спершу звільніть місця.';
           return k === u.s && !queued('seats') ? 'Стільки місць і є.' : [...base('seats'), k];
         }),
-        field('flash', 'Межа флешок', h('input', dis({ type: 'number', inputmode: 'numeric', value: String(plan.flashOp ? plan.flashOp[4] : u.fs), min: String(plan.minFlash), max: String(plan.maxFlash) })), v => {
-          const k = whole(v, plan.minFlash, plan.maxFlash);
-          if (k === null) return 'Напишіть число від ' + plan.minFlash + ' до ' + plan.maxFlash + '.';
-          return k === u.fs && !queued('flash') ? 'Така межа вже є.' : [...base('flash'), k];
-        }),
         field('date', 'Строк до', h('input', dis({ type: 'date', value: dateOp ? dateOp[4] : u.to, min: addDays(day, 1), max: addDays(day, lim.md) })), v => {
           if (!isDate(v) || v <= day || v > addDays(day, lim.md))
             return 'Дата має бути пізніше за сьогодні й не далі ніж ' + humanDate(addDays(day, lim.md)) + '.';
@@ -680,12 +742,39 @@
         h('p', { class: 'muted' }, 'Не далі ніж ' + humanDate(addDays(day, lim.md)) + '. Новий строк замінює попередню зміну строку в пакеті.')));
     }
 
+    // кнопка «зробити / зняти адміністратора» біля номера
+    const admin = p => {
+      const on = !isAdmin(u, p), op = [...base(on ? 'adm+' : 'adm-'), p];
+      const label = on ? 'Зробити адміністратором' : 'Зняти адміністратора';
+      const run = () => ask({
+        title: on ? 'Зробити ' + p + ' адміністратором?' : 'Зняти адміністратора з ' + p + '?',
+        text: on ? 'Ця людина бачитиме комп’ютери цієї ліцензії й зможе звільняти в ній місця.' : 'Ця людина більше не бачитиме комп’ютерів ліцензії й не зможе звільняти місця. Номер лишиться в ліцензії, активовані комп’ютери працюватимуть далі.',
+        ok: 'Покласти в пакет', danger: true,
+      }).then(yes => { if (yes) add(op); });
+      return act(op[0], label, op, 'admin-' + p, { run, aria: label + ': ' + p });
+    };
+    const removal = p => {
+      const lost = S.cart.some(op => op[0].startsWith('adm') && op[1] === u.n && op[4] === p);
+      const text = [u.ph.length === 1 ? 'Це останній номер: нові ПК активувати буде нікому.' : null,
+        lost ? 'Дію з адміністратором для цього номера прибрано.' : null].filter(Boolean).join(' ');
+      add([...base('ph-'), p], text ? 'Додано в пакет. ' + text : null);
+    };
+    const added = S.cart.filter(op => op[0] === 'ph+' && op[1] === u.n).map(op => op[4]);
+    const numbers = [
+      ...u.ph.map(p => h('li', null,
+        h('span', null, p, isAdmin(u, p) ? [' ', h('span', { class: 'badge ok' }, 'Адміністратор')] : null),
+        canSend ? h('div', { class: 'buttons' },
+          // номеру, який знімають, адміністратора не призначають
+          queued('ph-', p) ? null : admin(p),
+          act('ph-', 'Зняти номер', [...base('ph-'), p], 'ph-' + p, { aria: 'Зняти номер ' + p, run: () => removal(p) })) : null)),
+      // щойно доданий у пакет номер теж можна зробити адміністратором
+      ...added.map(p => h('li', null,
+        h('span', null, p, ' ', h('span', { class: 'badge incart' }, 'у пакеті')),
+        canSend ? h('div', { class: 'buttons' }, admin(p)) : null)),
+    ];
+
     forms.push(h('section', null, h('h2', null, 'Номери'),
-      u.ph.length ? h('ul', { class: 'items' }, u.ph.map(p => h('li', null, h('span', null, p),
-        canSend ? act('ph-', 'Зняти номер', [...base('ph-'), p], 'ph-' + p, {
-          aria: 'Зняти номер ' + p,
-          run: () => add([...base('ph-'), p], u.ph.length === 1 ? 'Додано в пакет. Це останній номер: нові ПК активувати буде нікому.' : null),
-        }) : null))) : h('p', { class: 'muted' }, 'Номерів немає.'),
+      numbers.length ? h('ul', { class: 'items' }, numbers) : h('p', { class: 'muted' }, 'Номерів немає.'),
       canSend ? field('phone', 'Додати номер', h('input', { type: 'tel', placeholder: '+380000000000', disabled: off }), v => {
         const p = normalizePhone(v);
         if (!p) return 'Не схоже на номер телефону. Приклад: +380000000000.';
@@ -711,10 +800,10 @@
   // act = null: лише перегляд, без кнопок.
   function placesSection(u, plan, act) {
     if (!u.pl) return h('section', null, h('h2', null, 'Місця'),
-      h('p', { class: 'muted' }, 'Знімок скорочений: списку місць немає (зайнято ' + plan.used + ', з них флешок ' + plan.flashes + ').' + (act ? ' Звільнити місце можна кнопками в чаті.' : '')));
+      h('p', { class: 'muted' }, 'Знімок скорочений: списку місць немає (зайнято ' + plan.used + ').' + (act ? ' Звільнити місце можна кнопками в чаті.' : '')));
     const rows = u.pl.map(p => {
       const bits = [
-        (p.k | 0) & 1 ? 'флешка' : 'комп’ютер', (p.k | 0) & 2 ? 'віртуальна машина' : null,
+        (p.k | 0) & 2 ? 'віртуальна машина' : 'комп’ютер',
         p.m === 'o' ? 'без інтернету' + (p.od ? ', код до ' + humanDate(p.od) : '') : p.m === 'g' ? 'вручну' : null,
         p.d ? humanTime(p.d) : 'дата невідома', p.p || null, p.w || null,
       ].filter(Boolean).join(' · ');
@@ -735,8 +824,8 @@
   function freedSection(u, plan, act) {
     if (!u.fr.length || u.rv !== undefined) return null;
     return h('section', null, h('h2', null, 'Звільнені'),
-      h('ul', { class: 'items' }, u.fr.map(([n, label, phone, at]) => h('li', null,
-        h('span', null, h('strong', null, n + '. ' + (label || 'без назви')), h('span', { class: 'muted' }, [at ? humanTime(at) : 'дата невідома', phone].filter(Boolean).join(' · '))),
+      h('ul', { class: 'items' }, u.fr.map(([n, label, phone, at, k]) => h('li', null,
+        h('span', null, h('strong', null, n + '. ' + (label || 'без назви')), h('span', { class: 'muted' }, [(k | 0) & 2 ? 'віртуальна машина' : null, at ? humanTime(at) : 'дата невідома', phone].filter(Boolean).join(' · '))),
         canSend && act ? act('back', 'Повернути', ['back', u.n, u.v, u.h, n], 'back-' + n, { disabled: plan.freeForBack <= 0, aria: 'Повернути місце ' + n + (label ? ' «' + label + '»' : '') }) : null))),
       act && plan.freeForBack <= 0 ? h('p', { class: 'muted' }, 'Вільних місць немає: щоб повернути, додайте місць або звільніть інше.') : null);
   }
@@ -785,12 +874,12 @@
     return [
       button([icon('back'), 'До списку'], () => go({ name: 'list' }), { 'data-focus': 'back' }),
       title('Нова ліцензія'),
-      h('p', { class: 'muted' }, 'Флешок буде до 2. Інші дії з новою ліцензією можна зробити після оновлення панелі: номера в неї ще немає.'),
+      h('p', { class: 'muted' }, 'Перший номер буде адміністратором ліцензії. Інші дії з новою ліцензією можна зробити після оновлення панелі: номера в неї ще немає.'),
       form,
     ];
   }
 
-  // ---- запити, журнал, техніки ----
+  // ---- запити, журнал ----
 
   function requestsView() {
     return [title('Запити'), h('p', { class: 'muted' }, 'Тут лише перегляд. Вирішуються кнопками в чаті.'),
@@ -807,38 +896,12 @@
         : empty(S.doc.cut >= 2 ? 'Журнал не вмістився в знімок. Подивіться його кнопками в чаті.' : 'Журнал порожній.')];
   }
 
-  function techsView() {
-    const d = S.doc;
-    const person = ([id, name, phone], label, code, danger) => {
-      const op = [code, id];
-      const have = pending(x => x[0] === code && x[1] === id);
-      const click = () => ask({
-        title: (code === 'tech-' ? 'Зняти техніка ' : 'Призначити техніком: ') + (name || 'id ' + id) + '?',
-        text: code === 'tech-' ? 'Людина втратить доступ, коли ви підтвердите пакет у чаті.' : 'Технік бачить усі ліцензії, журнал і може звільняти місця.',
-        ok: 'Покласти в пакет', danger,
-      }).then(yes => { if (yes) add(op); });
-      const who = name || 'id ' + id;
-      return h('li', null,
-        h('span', null, h('strong', null, name || 'без імені'), h('span', { class: 'muted' }, (phone || 'номер не надіслано') + ' · id ' + id)),
-        !canSend ? null : have ? button('Прибрати з пакета', () => drop(have), { 'data-focus': code + id, disabled: locked(), 'aria-label': 'Прибрати з пакета: ' + describeOp(have, d) })
-          : button(label, click, { 'data-focus': code + id, disabled: locked(), class: danger ? 'danger' : null, 'aria-label': (code === 'tech-' ? 'Зняти техніка ' : 'Призначити техніком: ') + who }));
-    };
-    return [title('Техніки'),
-      h('section', null, h('h2', null, 'Техніки'),
-        d.tc.length ? h('ul', { class: 'items' }, d.tc.map(p => person(p, 'Зняти', 'tech-', true))) : h('p', { class: 'muted' }, 'Техніків, призначених у боті, немає.')),
-      d.tx.length ? h('section', null, h('h2', null, 'З налаштувань роутера'), h('p', { class: 'muted' }, 'Зняти їх можна лише на роутері.'),
-        h('ul', { class: 'items' }, d.tx.map(id => h('li', null, h('span', null, 'id ' + id))))) : null,
-      h('section', null, h('h2', null, 'Призначити'),
-        d.sn.length ? h('ul', { class: 'items' }, d.sn.map(p => person(p, 'Призначити', 'tech+', false)))
-          : h('p', { class: 'muted' }, 'Нікого немає. Нехай людина напише боту, і вона з’явиться тут після оновлення.'))];
-  }
-
   // ---- пакет і меню ----
 
   function cartView() {
     if (!canSend) return [title('Пакет'), empty(VIEW_ONLY)];
     const packet = buildPacket(S.doc.c, S.cart), ops = JSON.parse(packet).ops;
-    const warnings = cartWarnings(S.cart, S.doc);
+    const warnings = cartWarnings(S.cart, S.doc), notes = cartNotes(S.cart, S.doc);
     const clear = () => ask({ title: 'Очистити пакет?', text: 'Усі ненадіслані дії зникнуть.', ok: 'Очистити', danger: true })
       .then(yes => { if (yes) { S.cart = []; note('Пакет очищено.'); render(); } });
     if (!ops.length) return [title('Пакет'), empty('Пакет порожній. Відкрийте ліцензію й виберіть дію: вона з’явиться тут, а бот нічого не змінить, доки ви не надішлете й не підтвердите.')];
@@ -847,6 +910,7 @@
       h('ol', { class: 'items' }, ops.map(op => h('li', null, h('span', null, describeOp(op, S.doc)),
         button('Прибрати', () => drop(op), { 'data-focus': 'drop-' + opKey(op), disabled: S.sent, 'aria-label': 'Прибрати: ' + describeOp(op, S.doc) })))),
       warnings.length ? banner('Бот відмовить у частині дій. ' + warnings.join(' '), 'bad') : null,
+      notes.length ? banner(notes.join(' ')) : null,
       ops.some(op => op[0] === 'revoke') ? banner('У пакеті є відкликання: у чаті бот попросить набрати слово ВІДКЛИКАТИ замість кнопки «Підтвердити».') : null,
       h('p', { class: 'muted' }, 'Після надсилання панель закриється. Бот покаже в чаті перелік дій і чекатиме підтвердження. З одного відкриття можна надіслати лише один пакет.'),
       h('div', { class: 'buttons' },
@@ -880,7 +944,10 @@
       say('Пароль стерто.');
     });
     const have = pending(op => op[0] === 'freeze');
+    const full = canFull() ? h('section', null, h('h2', null, 'Вигляд'),
+      button('На весь екран', toggleFull, { class: 'switch', role: 'switch', 'aria-checked': tg.isFullscreen ? 'true' : 'false', 'data-focus': 'full' })) : null;
     return [title('Ще'),
+      full,
       canSend ? h('section', { class: 'dangerzone' }, h('h2', null, 'Заморозка'),
         h('p', null, 'Заморозка зупиняє всі зміни ліцензій. Беріть, якщо хтось чужий дістався до чату чи панелі.'),
         have ? button('Прибрати з пакета', () => drop(have), { 'data-focus': 'freeze' })
@@ -903,6 +970,11 @@
     if (tg) { quiet(() => tg.ready()); quiet(() => tg.expand()); }
     applyTheme();
     if (inTelegram && tg.onEvent) quiet(() => tg.onEvent('themeChanged', applyTheme));
+    if (canFull() && tg.onEvent) {
+      quiet(() => tg.onEvent('fullscreenChanged', fullChanged));
+      quiet(() => tg.onEvent('fullscreenFailed', fullFailed));
+    }
+    restoreFull();
     if (window.matchMedia) quiet(() => matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme));
     if (inTelegram && version('6.1') && tg.BackButton) quiet(() => tg.BackButton.onClick(() => go({ name: 'list' })));
     document.addEventListener('keydown', e => {
